@@ -1,0 +1,14 @@
+[Unit]
+Description=Hotkey-työkalut (autoclicker, DPI-vaihto, Alt+F4-pakkosulku)
+Documentation=file:@@DEST@@/README.md
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=@@DEST@@/start_all.sh
+ExecStop=@@DEST@@/stop_all.sh
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target

@@ -1,62 +1,233 @@
-# Omarchy scripts that I like
+# Hotkey-työkalut (Rival 100 / Wayland / Hyprland)
 
-A personal toolkit for making an **Omarchy + Hyprland** desktop more comfortable, flexible, and keyboard-driven. It brings together small utilities, input-device setup, and window-manager shortcuts for the everyday things I want my Wayland setup to do.
+Kaikki työkalut lukevat fyysistä näppäimistöä suoraan `/dev/input`-laitteista
+(python-evdev), joten ne toimivat Waylandissa – `pynput` ja `xdotool` eivät
+toimi Hyprlandissa.
 
-> **Platform:** Omarchy, Hyprland, and Wayland. Some input-related features use Linux `evdev`, `uinput`, or `keyd`.
+| Tiedosto | Tehtävä |
+|---|---|
+| `autoclicker.py` | Autoclicker. Nappi 6 kytkee päälle/pois, napit 1/2/3 valitsevat klikattavan napin. |
+| `dpiswitch.py` | DPI-vaihto: pidä nappi 6 pohjassa ja rullaa ylös/alas. |
+| `forceclose.py` | Alt+F4 sulkee nopeasti valitun prosessin/ikkunan. |
+| `hover_volume.py` | Komentorivityökalu: `hover_volume.py up\|down` muuttaa hiiren alla olevan ikkunan äänenvoimakkuutta. |
+| `start_all.sh` | Käynnistää taustaprosessit. |
+| `stop_all.sh` | Pysäyttää ne. |
+| `install.sh` | Asentaa kaiken ja automaattisen käynnistyksen. |
+| `uninstall.sh` | Poistaa asennuksen. |
+| `udev/99-uinput.rules` | Sääntö, joka antaa `input`-ryhmälle oikeuden luoda virtuaalisen hiiren. |
+| `hotkey-tools.service.in` | Malli systemd-käyttäjäpalvelusta (automaattinen käynnistys). |
 
-## What this project is for
+---
 
-This repository is a home for the scripts and configuration I use to shape my Omarchy workflow. The goal is to keep useful desktop actions close at hand: control a mouse, manage a window, adjust a device, or move between monitors without breaking focus and reaching for a separate app.
+## 1. Vaatimukset
 
-The collection is personal and may depend on the machine's devices, permissions, installed packages, and Hyprland configuration. Review each script and setting before using it, and adapt the keybindings and device details to your setup.
+- Arch-pohjainen Linux (Omarchy käy) tai muu jakelu, jossa on `pacman`.
+- Python 3 ja `python-evdev`:
+  ```bash
+  sudo pacman -S --needed python-evdev
+  ```
+- Käyttäjän kuuluminen `input`-ryhmään (lukee `/dev/input`, kirjoittaa `/dev/uinput`):
+  ```bash
+  sudo usermod -aG input "$USER"
+  ```
+  **Kirjaudu ulos ja takaisin sisään**, muuten ryhmä ei ole voimassa.
+- Ilmoituksia varten taustakäyntiin pitäisi olla ilmoitusdaemoni
+  (esim. `sudo pacman -S mako`). Ilman sitä `notify-send` ei näytä mitään.
+- Vain `dpiswitch.py` tarvitsee `rivalcfg`:n (asentaa oikean DPI:n hiireen
+  USB:n yli). AUR: `paru -S rivalcfg` ja kerran `sudo rivalcfg --update-udev`.
 
-## Toolkit highlights
+Kaikki nämä tekee `install.sh` yhdellä komennolla.
 
-- **Autoclicker** — trigger repeated mouse clicks for workflows where automated clicking is useful.
-- **DPI switching** — change mouse sensitivity without digging through desktop settings.
-- **Force-close shortcut** — quickly deal with a stuck or unresponsive window.
-- **Hover-window volume** — control the volume of the window under the pointer, rather than needing to focus it first.
-- **Replay clips** — keep a quick replay or clip workflow available from a hotkey.
-- **Input setup** — configure the supporting `keyd` and `uinput` pieces used by input-related tools.
-- **Hyprland bindings** — connect these actions to shortcuts that fit an Omarchy keyboard workflow.
-- **Next-monitor focus** — includes the `Super+§` binding to focus the next monitor.
+---
 
-## Requirements and compatibility
+## 2. Asennus
 
-The configuration is intended for an Omarchy desktop running Hyprland on Wayland. Depending on which parts you use, you may also need:
+```bash
+cd Ohjelmat/Hotkey      # USB:llä tämä kansio
+./install.sh
+```
 
-- Linux input-device support (`evdev` and/or `uinput`);
-- `keyd` for the relevant keyboard remapping setup;
-- permissions that allow the selected input utility to access its device or create a virtual input device;
-- the applications or command-line tools used by the particular script; and
-- a keyboard layout where the `§` key is available as expected.
+`install.sh` tekee koko sarjan ja kysyy `sudo`-salasanan tarvittaessa:
 
-Requirements can vary by script and machine. Check the script and its comments for its actual dependencies before enabling it. Input-device access and service configuration can affect the whole desktop, so avoid running commands or granting permissions you do not understand.
+1. asentaa Python 3:n, `python-evdev`:n ja `rivalcfg`:n (vain jos ne puuttuvat;
+   `rivalcfg` tulee AUR:sta `yay`/`paru`-avustajalla),
+2. lisää käyttäjän `input`-ryhmään,
+3. asentaa `/etc/udev/rules.d/99-uinput.rules` ja päivittää udevin,
+4. asentaa skriptit kansioon `~/Documents/SCRIPT` (muutettavissa: `DEST=... ./install.sh`),
+5. jos Omarchy on asennettuna, poistaa `SUPER + rulla` -oletuksen (työtilan vaihto)
+   ja sitoo `SUPER + rulla` → `hover_volume.py up|down`
+   `~/.config/hypr/bindings.lua`:ssa,
+6. asentaa ja käynnistää systemd-käyttäjäpalvelun `hotkey-tools.service`.
 
-## Setup
+Pelkän asennuksen voi tehdä myös käsin:
 
-1. Clone or download this repository.
-2. Review the scripts and configuration before running or installing anything.
-3. Install only the dependencies required by the features you want to use.
-4. Configure `keyd`, `uinput`, and any device permissions required by your setup.
-5. Add or adapt the Hyprland bindings in your Omarchy/Hyprland configuration.
-6. Reload Hyprland and test each shortcut individually.
+```bash
+sudo pacman -S --needed python-evdev
+sudo usermod -aG input "$USER"
+sudo install -m 644 udev/99-uinput.rules /etc/udev/rules.d/
+sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=input
+mkdir -p ~/Documents/SCRIPT
+install -m 755 *.py start_all.sh stop_all.sh ~/Documents/SCRIPT/
+```
 
-This is a personal toolkit rather than a universal installer: device names, package names, permissions, and configuration locations can differ between systems. Back up your existing configuration before making changes.
+### Päivittäminen myöhemmin
 
-## Hyprland shortcut notes
+Kopioi uudet tiedostot USB:ltä ja aja asennus uudelleen:
 
-The bindings are meant to make these utilities quick to reach and easy to customize. In particular, **`Super+§` focuses the next monitor**. If that key does not work on your keyboard, check how your layout and Hyprland identify it, then change the binding to a key that is convenient for your setup.
+```bash
+./install.sh
+systemctl --user restart hotkey-tools.service
+```
 
-Before adding bindings, make sure the command they invoke is installed and that its path matches your machine. Avoid duplicate shortcuts that already have a different action in your Omarchy configuration.
+---
 
-## Safety and troubleshooting
+## 3. Automaattinen käynnistys (käynnistyy kun PC käynnistetään)
 
-- **A command does not run:** check that its dependency is installed and that the configured command or script path is correct.
-- **An input feature cannot access a device:** inspect the relevant `keyd`/`uinput` setup and device permissions; do not make device files broadly accessible as a workaround.
-- **A shortcut does nothing:** check for a conflicting binding, confirm the key name for your layout, and reload Hyprland after editing the configuration.
-- **A feature behaves differently on another machine:** input devices and Wayland permissions vary, so review and adjust the setup rather than assuming every device uses the same name or settings.
+`install.sh` asentaa käyttäjän systemd-palvelun:
 
-## About
+```bash
+systemctl --user enable --now hotkey-tools.service   # asennus + käynnistys
+systemctl --user status hotkey-tools.service         # tila
+systemctl --user restart hotkey-tools.service        # uudelleenkäynnistys
+systemctl --user stop hotkey-tools.service           # pysäyttää
+systemctl --user disable --now hotkey-tools.service  # ei enää automaattisesti
+```
 
-These are **my Omarchy things**: practical scripts and hotkeys for the desktop I use and the workflow I want. Feel free to adapt the ideas for your own setup, but check each feature against your system before enabling it.
+Palvelu käynnistää `start_all.sh`:n kirjautumisen yhteydessä ja pysäyttää
+`stop_all.sh`:n uloskirjautuessa.
+
+### Hyprland-vaihtoehto
+
+Jos haluat käynnistyksen Hyprlandin `exec-once`:na, lisää tiedostoon
+`~/.config/hypr/autostart.lua`:
+
+```lua
+o.launch_on_start((os.getenv("HOME") or "/home/linux") .. "/Documents/SCRIPT/start_all.sh")
+```
+
+Tällöin **älä pidä systemd-palvelua käytössä**, ettei työkalut käynnisty
+kahdesti. Tarkista nykyinen sisältö:
+
+```bash
+grep -n "Hotkey" ~/.config/hypr/autostart.lua ~/.config/hypr/bindings.lua
+```
+
+`install.sh` poistaa Omarchyn `SUPER + rulla` -oletuksen (työtilan vaihto) ja
+sitoo `SUPER + rulla` → `hover_volume.py` (`up`/`down`). Saman voi tehdä käsin
+lisäämällä `~/.config/hypr/bindings.lua`:han:
+
+```lua
+hl.unbind("SUPER + mouse_down")
+hl.unbind("SUPER + mouse_up")
+o.bind("SUPER + mouse_up", "Window volume up", os.getenv("HOME") .. "/Documents/SCRIPT/hover_volume.py up")
+o.bind("SUPER + mouse_down", "Window volume down", os.getenv("HOME") .. "/Documents/SCRIPT/hover_volume.py down")
+```
+
+`hover_volume.py` toimii myös suoraan komentoriviltä:
+
+```bash
+~/Documents/SCRIPT/hover_volume.py up
+~/Documents/SCRIPT/hover_volume.py down
+```
+
+---
+
+## 4. Käyttö
+
+| Toiminto | Ohje |
+|---|---|
+| Autoclicker päälle | Pidä **nappi 6** pohjassa ja paina **1**, **2** tai **3** |
+| Autoclicker pois | Pidä **nappi 6** pohjassa ja paina samaa nappia uudelleen |
+| Vaihda klikattava nappi | Pidä **nappi 6** pohjassa ja paina **1**, **2** tai **3** (vaihtuu heti myös päällä ollessa) |
+| DPI-vaihto | Pidä **nappi 6** pohjassa + rullaa ylös/alas |
+| Pikasulku | **Alt+F4** (`forceclose.py`) |
+| Ikkunan äänenvoimakkuus | `SUPER + rulla ylös/alas` tai `~/.config/hypr/bindings.lua` |
+
+**Huom:** pelkkä napin 6 painallus ei tee mitään. Se on tarkoituksella:
+samaa nappia käytetään DPI-vaihtoon (nappi 6 pohjassa + rulla), eikä
+autoclicker saa kytkeytyä vahingossa DPI:tä vaihtaessa.
+
+Napit Rival 100:ssa (Linuxin numerointi):
+
+| Fyysinen nappi | Koodi | Nimi |
+|---|---|---|
+| 1 | `0x110` | BTN_LEFT |
+| 2 | `0x111` | BTN_RIGHT |
+| 3 | `0x112` | BTN_MIDDLE |
+| 4 | `0x113` | BTN_SIDE |
+| 5 | `0x114` | BTN_EXTRA |
+| 6 | `0x115` | BTN_FORWARD |
+
+Jos haluat käyttää jotain muuta nappia toggle-nappina, muuta
+`MODIFIER = "BTN_FORWARD"`-riviä tiedostossa `autoclicker.py`.
+
+Säädettävät asetukset `autoclicker.py`:ssä: `CPS` (klikkauksia sekunnissa,
+oletus 25), `MODIFIER`, `MOUSE_NAME_FILTER` (oletus `"Rival"`).
+
+---
+
+## 5. Käynnistä ja pysäytä käsin
+
+```bash
+~/Documents/SCRIPT/start_all.sh     # käynnistää
+~/Documents/SCRIPT/stop_all.sh      # pysäyttää
+tail -f /tmp/hotkey-tools.log       # loki
+```
+
+`start_all.sh` toimii mistä tahansa kansiosta ja lopettaa vanhat instanssit
+ennen uusia, joten sitä voi käyttää myös suoraan USB:ltä.
+
+---
+
+## 6. Vianmääritys
+
+**Autoclicker ei reagoi napin 6 painallukseen**
+
+```bash
+python3 -c "from evdev import list_devices,InputDevice; [print(p,InputDevice(p).name) for p in list_devices()]"
+tail -20 /tmp/hotkey-tools.log
+```
+
+- Logissa pitäisi näkyä `Laite: ... Rival 100 ...`. Jos lukee
+  `rival-autoclicker-virtual-mouse`, kyseessä on oma virtuaalilaite – uusin
+  versio ohittaa sen automaattisesti.
+- `uinput-virhe: ...` tarkoittaa, ettei `/dev/uinput` ole käytettävissä:
+  tarkista `sudo usermod -aG input "$USER"` + uudelleenkirjautuminen ja
+  `/etc/udev/rules.d/99-uinput.rules`.
+- Ei mitään tapahtumia? `sudo evtest` tai kokeile toista nappia
+  (`MODIFIER`-muuttuja).
+
+**Ilmoituksia ei näy**
+
+```bash
+which mako dunst swaync   # pitäisi löytyä jokin
+sudo pacman -S mako
+```
+
+**Hiiri toimii oikein, mutta DPI ei vaihdu**
+
+```bash
+rivalcfg list-sensor-presets
+sudo rivalcfg --update-udev
+```
+
+Ilman `rivalcfg`:a `dpiswitch.py` ei pääse kirjoittamaan hiirelle, vaikka se
+ei virheellä.
+
+**Tökalut eivät käynnisty kirjautumisessa**
+
+```bash
+systemctl --user status hotkey-tools.service
+systemctl --user --failed
+```
+
+---
+
+## 7. Turvallisuus
+
+- Skriptit eivät sisällä avaimia tai salasanoja eikä lähetä mitään verkkoon.
+- `sudo` tarvitaan vain kolmeen asennusvaiheeseen: paketti, `input`-ryhmä ja
+  udev-sääntö.
+- `forceclose.py` tappaa prosesseja – tarkista `TARGET_PROCESS` ennen käyttöä.
+- Autoclicker luoo virtuaalisen hiiren (`/dev/input/event24`), joten se näkyy
+  normaalina hiirenä ja poistuu, kun ohjelma suljetaan.
